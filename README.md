@@ -60,7 +60,7 @@ tracking, and reinforcement learning.
 
 Run a first end-to-end selection (requires `DEEPSEEK_API_KEY` or `VERTEX_API_KEY` in `.env`, or an OpenAI-compatible server that returns
 logprobs — e.g. `vllm serve Qwen/Qwen3.5-9B` with
-`OPENAI_BASE_URL=http://localhost:8000/v1`):
+`OPENAI_BASE_URL=http://localhost:8000/v1`, or any custom proxy):
 
 ```python
 import llm_verifier
@@ -126,12 +126,16 @@ the verifier is judging its own model's work:
 | Best-of-5 | 78.7% | **88.0% ± 0.6%** | 96.6% |
 
 The trajectories ship in `data/terminal_bench_2.1_trajs/`; scoring only needs
-`DEEPSEEK_API_KEY` in `.env`. Each configuration has its own reproduction
-script:
+`DEEPSEEK_API_KEY` in `.env` (or `OPENAI_BASE_URL` / `OPENAI_API_KEY` /
+`OPENAI_MODEL` for a custom OpenAI-compatible provider — the vLLM prefill
+trick stays on unless you set `LLM_VERIFIER_PREFILL=0`). Each configuration
+has its own reproduction script:
 
 ```bash
 python scripts/run_bo3.py                    # best-of-3
 python scripts/run_bo5.py                    # best-of-5
+python scripts/run_bo3.py --model deepseek-v4-flash
+python scripts/run_bo3.py --model deepseek-v4-pro
 ```
 
 ---

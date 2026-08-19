@@ -307,6 +307,14 @@ responses, and the final selection. See the
 [TurboAgent repository](https://github.com/llm-as-a-verifier/TurboAgent) for
 configuration and setup details.
 
+To put TurboAgent in front of a **local Unsloth** server (Unsloth stays on
+`:8888`, the proxy listens on `:8899` and forwards `extra_body`):
+
+```bash
+python scripts/run_turbo_unsloth.py
+python examples/turbo-unsloth/client.py
+```
+
 ---
 
 ## Harness adapter (any agent CLI)
@@ -367,6 +375,7 @@ paths in a JSON config (`workspace_template`, `traces_dir`, `traces`,
 │   ├── run_bo5.py               #   reproduce the best-of-5 self-verification run
 │   ├── harness.py               #   python scripts/harness.py serve|run|demo
 │   ├── harness_smoke.py         #   TB 2.1 replay smoke against a live verifier
+│   ├── run_turbo_unsloth.py     #   TurboAgent in front of local Unsloth
 │   └── terminal_bench_progress.py  # re-score + plot the progress-tracking example
 ├── examples/                    # harness adapter config samples + demo traces
 ├── tests/                       # adapter smoke tests (stdlib unittest)

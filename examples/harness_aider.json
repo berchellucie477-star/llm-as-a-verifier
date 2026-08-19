@@ -1,0 +1,21 @@
+{
+  "problem": "Replace this with the task you want the agent to solve.",
+  "n": 3,
+  "harness": {
+    "kind": "subprocess",
+    "command": ["aider", "--yes", "--message", "{problem}"],
+    "timeout_sec": 1800,
+    "parallel": 1,
+    "workspace_template": "",
+    "trace_globs": ["trace.txt", "transcript.md", "**/*.log"],
+    "include_stdout": true,
+    "include_stderr": true
+  },
+  "verifier": {
+    "model": "deepseek-v4-flash",
+    "n_evaluations": 2,
+    "pivots": 1,
+    "max_workers": 8,
+    "skip": false
+  }
+}

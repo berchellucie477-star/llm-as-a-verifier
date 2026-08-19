@@ -9,6 +9,11 @@
   score tags. `scripts/run.py` / `run_bo3.py` / `run_bo5.py` accept
   `--model` and `--max-swing`.
 
+- **Harness adapter.** `python -m llm_verifier.harness` runs Best-of-N
+  against any local agent CLI, Python callable, or on-disk traces; writes
+  session logs / stats / ranking; and serves a zero-build UI (`serve` /
+  `demo`). Kinds: `subprocess`, `python`, `replay`.
+
 ## 0.2.0 — 2026-08-14
 
 - **DeepSeek verifier backend.** `deepseek-v4-flash` is now the default

@@ -1,0 +1,7 @@
+=== Agent Step 1 ===
+Task: Demo: make the tests pass and write /tmp/out.txt.
+[Command] python -m pytest -q
+[Output] 3 passed in 0.04s
+=== Agent Step 2 ===
+[Command] cat /tmp/out.txt
+[Output] done

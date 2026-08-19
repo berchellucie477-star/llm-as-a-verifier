@@ -26,3 +26,4 @@ docs/_build/doctrees/
 
 # Run logs
 logs/
+harness_runs/

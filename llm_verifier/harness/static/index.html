@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Harness adapter</title>
+<style>
+  :root {
+    --bg: #101114;
+    --bg-2: #17181d;
+    --bg-3: #1e2026;
+    --line: #2a2d36;
+    --text: #e7e4dc;
+    --muted: #8b8a82;
+    --accent: #d4a017;
+    --ok: #7dba6a;
+    --bad: #d16b5c;
+    --run: #6aa4d1;
+    --mono: "IBM Plex Mono", "ui-monospace", "SFMono-Regular", Menlo, Consolas, monospace;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+  button, input, textarea, select { font: inherit; color: inherit; background: var(--bg-3); border: 1px solid var(--line); }
+  button { cursor: pointer; padding: 6px 12px; border-radius: 4px; }
+  button.primary { background: var(--accent); color: #1a1406; border-color: #b8890f; font-weight: 600; }
+  button.danger { border-color: var(--bad); color: var(--bad); background: transparent; }
+  button:disabled { opacity: .45; cursor: default; }
+  input, textarea, select { padding: 6px 8px; border-radius: 4px; width: 100%; }
+  textarea { min-height: 88px; resize: vertical; }
+  label { display: block; color: var(--muted); font-size: 12px; margin: 10px 0 4px; letter-spacing: .02em; }
+  a { color: var(--accent); }
+  .app { display: grid; grid-template-columns: 260px 1fr 360px; grid-template-rows: 52px 1fr; height: 100%; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--bg-2); }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0; letter-spacing: .04em; text-transform: uppercase; }
+  header h1 span { color: var(--accent); }
+  header .sub { color: var(--muted); font-size: 12px; }
+  header .grow { flex: 1; }
+  aside, main, .side { overflow: auto; }
+  aside { border-right: 1px solid var(--line); background: var(--bg-2); padding: 10px; }
+  .side { border-left: 1px solid var(--line); background: var(--bg-2); padding: 12px 14px; }
+  main { padding: 14px 16px; display: flex; flex-direction: column; min-width: 0; }
+  .sess { padding: 8px 8px; border-radius: 4px; cursor: pointer; margin-bottom: 4px; border: 1px solid transparent; }
+  .sess:hover { background: var(--bg-3); }
+  .sess.active { border-color: var(--accent); background: #211c10; }
+  .sess .id { font-family: var(--mono); font-size: 12px; }
+  .sess .pv { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .pill.done { color: var(--ok); border-color: #3d6a34; }
+  .pill.running, .pill.verify { color: var(--run); border-color: #35587a; }
+  .pill.error, .pill.stopped { color: var(--bad); border-color: #7a3b34; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: var(--bg-3); border: 1px solid var(--line); padding: 10px 12px; border-radius: 4px; }
+  .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  tr.win td { background: #1c2418; }
+  tr.click { cursor: pointer; }
+  .log { flex: 1; min-height: 180px; background: #0c0d10; border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; overflow: auto; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+  .log .err { color: var(--bad); }
+  .log .ok { color: var(--ok); }
+  .log .stream { color: #9aa3ad; }
+  .log .ts { color: #555; }
+  .trace { height: 280px; background: #0c0d10; border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; overflow: auto; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+  .bar { height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .panel { margin-bottom: 16px; }
+  .empty { color: var(--muted); padding: 24px 8px; }
+  .help { color: var(--muted); font-size: 12px; }
+  code { font-family: var(--mono); font-size: 12px; background: var(--bg-3); padding: 1px 4px; border-radius: 3px; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: flex-start; justify-content: center; padding: 48px 16px; z-index: 20; overflow: auto; }
+  .modal-bg.show { display: flex; }
+  .modal { width: min(720px, 100%); background: var(--bg-2); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px 20px; }
+  .modal h3 { margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>LLM-as-a-Verifier <span>harness</span></h1>
+    <div class="sub">Best-of-N for any local agent CLI · no build</div>
+    <div class="grow"></div>
+    <button id="btnDemo">Demo run</button>
+    <button class="primary" id="btnNew">New run</button>
+  </header>
+  <aside>
+    <div class="row" style="margin-bottom:8px">
+      <button id="btnRefresh" style="flex:1">Refresh</button>
+    </div>
+    <div id="sessions"><div class="empty">No sessions yet.</div></div>
+  </aside>
+  <main>
+    <div id="mainEmpty" class="empty">Start a demo run or paste a harness command. Sessions show logs, ranking, and traces here.</div>
+    <div id="main" style="display:none; flex:1; flex-direction:column; min-height:0">
+      <div class="row" style="margin-bottom:10px">
+        <div id="titleId" style="font-family:var(--mono)"></div>
+        <span id="statePill" class="pill">-</span>
+        <div class="grow"></div>
+        <button class="danger" id="btnStop">Stop</button>
+      </div>
+      <div class="help" id="problemLine"></div>
+      <div class="panel" style="margin-top:12px">
+        <h2>Candidates</h2>
+        <table>
+          <thead><tr><th>#</th><th>status</th><th>exit</th><th>sec</th><th>chars</th><th>score</th></tr></thead>
+          <tbody id="candBody"></tbody>
+        </table>
+      </div>
+      <div class="panel" style="flex:1; display:flex; flex-direction:column; min-height:0">
+        <h2>Event log</h2>
+        <div class="log" id="log"></div>
+      </div>
+      <div class="panel">
+        <h2>Trace <span id="traceLabel" class="help"></span></h2>
+        <div class="trace" id="trace">(click a candidate row)</div>
+      </div>
+    </div>
+  </main>
+  <div class="side">
+    <div class="panel">
+      <h2>Stats</h2>
+      <div class="grid2" id="stats"></div>
+    </div>
+    <div class="panel">
+      <h2>Result</h2>
+      <div id="resultBox" class="help">No ranking yet.</div>
+    </div>
+    <div class="panel">
+      <h2>How to plug a harness</h2>
+      <div class="help">
+        Three kinds in JSON config:<br/>
+        <code>subprocess</code> — any CLI (<code>qwen</code>, <code>claude</code>, <code>aider</code>).<br/>
+        <code>python</code> — <code>module:function(problem, workdir, index, ...)</code>.<br/>
+        <code>replay</code> — rank traces already on disk.<br/><br/>
+        Isolated workdir per candidate. Winner is <code>select()</code> over serialized logs.
+        CLI: <code>python -m llm_verifier.harness demo</code>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal">
+  <div class="modal">
+    <h3>New Best-of-N run</h3>
+    <label>Problem</label>
+    <textarea id="fProblem" placeholder="What the agent should do"></textarea>
+    <div class="grid2">
+      <div>
+        <label>N candidates</label>
+        <input id="fN" type="number" min="1" value="3"/>
+      </div>
+      <div>
+        <label>Verifier model (optional)</label>
+        <input id="fModel" placeholder="deepseek-v4-flash"/>
+      </div>
+    </div>
+    <label>Harness command (cwd = isolated workdir). Placeholders: {problem} {problem_file} {workdir} {index}</label>
+    <input id="fCmd" placeholder='qwen --yolo -p {problem}'/>
+    <label>Workspace template to copy (optional directory)</label>
+    <input id="fTpl" placeholder="/path/to/repo"/>
+    <div class="row" style="margin-top:10px">
+      <label style="margin:0; display:flex; gap:8px; align-items:center; color:var(--text)">
+        <input id="fSkip" type="checkbox" checked style="width:auto"/> Skip verifier (collect traces only)
+      </label>
+    </div>
+    <label>Or paste full JSON config</label>
+    <textarea id="fJson" placeholder='{"problem":"...","n":3,"harness":{"kind":"subprocess","command":["qwen","-p","{problem}"]}}'></textarea>
+    <div class="row" style="margin-top:14px; justify-content:flex-end">
+      <button id="fCancel">Cancel</button>
+      <button class="primary" id="fStart">Start</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let current = null;
+let eventAfter = 0;
+let pollTimer = null;
+
+async function jget(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(await r.text());
+  const ct = r.headers.get("content-type") || "";
+  if (ct.includes("application/json")) return r.json();
+  return r.text();
+}
+async function jpost(url, body) {
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body||{})});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function pill(state, phase) {
+  const s = state || phase || "-";
+  return `<span class="pill ${s}">${s}</span>`;
+}
+
+async function loadSessions() {
+  const data = await jget("/api/sessions");
+  const box = $("sessions");
+  if (!data.sessions.length) { box.innerHTML = '<div class="empty">No sessions yet.</div>'; return; }
+  box.innerHTML = data.sessions.map(s => `
+    <div class="sess ${s.id===current?"active":""}" data-id="${esc(s.id)}">
+      <div class="id">${esc(s.id)}</div>
+      <div>${pill(s.state, s.phase)} n=${s.n??"-"} ${s.selected!=null?("pick "+s.selected):""}</div>
+      <div class="pv">${esc(s.problem_preview||"")}</div>
+    </div>`).join("");
+  box.querySelectorAll(".sess").forEach(el => el.onclick = () => selectSession(el.dataset.id));
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+}
+
+async function selectSession(id) {
+  current = id;
+  eventAfter = 0;
+  $("log").textContent = "";
+  $("trace").textContent = "(click a candidate row)";
+  $("traceLabel").textContent = "";
+  $("mainEmpty").style.display = "none";
+  $("main").style.display = "flex";
+  await loadSessions();
+  await refreshSession(true);
+}
+
+async function refreshSession(resetLog) {
+  if (!current) return;
+  const snap = await jget("/api/sessions/"+encodeURIComponent(current));
+  const st = snap.status || {};
+  $("titleId").textContent = snap.id;
+  $("statePill").className = "pill " + (st.state||"");
+  $("statePill").textContent = st.state || "-";
+  $("problemLine").textContent = snap.problem_preview || "";
+  const cands = snap.candidates || [];
+  $("candBody").innerHTML = cands.map(c => {
+    const win = snap.result && snap.result.index===c.index;
+    return `<tr class="click ${win?"win":""}" data-i="${c.index}">
+      <td>${c.index}${win?" ★":""}</td>
+      <td>${c.ok===false?"fail": (c.ok?"ok": (st.state==="running"?"…":"-"))}</td>
+      <td>${c.exit_code??"-"}</td>
+      <td>${c.duration_sec??"-"}</td>
+      <td>${c.trace_chars??"-"}</td>
+      <td>${c.score==null?"-": Number(c.score).toFixed(3)}</td>
+    </tr>`;
+  }).join("");
+  $("candBody").querySelectorAll("tr").forEach(tr => tr.onclick = () => loadTrace(+tr.dataset.i));
+  const stats = snap.stats || {};
+  const cards = [
+    ["N", stats.n ?? snap.n ?? "-"],
+    ["Harness ok", `${stats.harness_ok??"-"} / ${stats.n??"-"}`],
+    ["Harness sec", stats.harness_sec ?? "-"],
+    ["Verify sec", stats.verify_sec ?? "-"],
+    ["Wall sec", stats.wall_sec ?? "-"],
+    ["Selected", stats.selected?? snap.result?.index ?? "-"],
+  ];
+  const u = stats.token_usage || {};
+  if (u.calls) {
+    cards.push(["Verifier calls", u.calls]);
+    cards.push(["Input tok", u.input_tokens]);
+    cards.push(["Cached %", u.cache_hit_rate!=null? (100*u.cache_hit_rate).toFixed(1)+"%":"-"]);
+    cards.push(["Output tok", u.output_tokens]);
+  }
+  $("stats").innerHTML = cards.map(([k,v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join("");
+  const res = snap.result || {};
+  if (res.skipped) {
+    $("resultBox").innerHTML = `<div class="help">Verifier skipped: ${esc(res.reason||"")}</div>`;
+  } else if (res.index!=null) {
+    const scores = res.scores || [];
+    const max = Math.max(0.001, ...scores);
+    $("resultBox").innerHTML = `<div>Winner <b>#${res.index}</b> · ${res.n_comparisons||0} comparisons · ${esc((res.criteria||[]).join(", "))}</div>`
+      + scores.map((s,i)=>`<div style="margin-top:6px">${i===res.index?"★":" "} #${i}
+          <div class="bar"><i style="width:${100*s/max}%"></i></div>
+          <span class="help">${Number(s).toFixed(4)}</span></div>`).join("");
+  } else {
+    $("resultBox").textContent = st.error || "No ranking yet.";
+  }
+  const ev = await jget(`/api/sessions/${encodeURIComponent(current)}/events?after=${eventAfter}`);
+  eventAfter = ev.next;
+  const log = $("log");
+  if (resetLog) log.textContent = "";
+  for (const e of ev.events) {
+    const line = document.createElement("div");
+    const msg = e.msg || e.line || JSON.stringify(e);
+    line.className = e.level==="error"||e.type==="error" ? "err" : (e.stream ? "stream" : (e.type==="done"?"ok":""));
+    line.innerHTML = `<span class="ts">${esc((e.ts||"").slice(11,19))}</span> ${esc(e.type)} ${esc(msg).slice(0,500)}`;
+    log.appendChild(line);
+  }
+  if (ev.events.length) log.scrollTop = log.scrollHeight;
+  const live = st.state==="running";
+  $("btnStop").disabled = !live;
+  if (live && !pollTimer) pollTimer = setInterval(() => refreshSession(false).catch(()=>{}), 1000);
+  if (!live && pollTimer) { clearInterval(pollTimer); pollTimer = null; await loadSessions(); }
+}
+
+async function loadTrace(i) {
+  $("traceLabel").textContent = "candidate "+i;
+  const t = await fetch(`/api/sessions/${encodeURIComponent(current)}/candidates/${i}/trace`).then(r=>r.text());
+  $("trace").textContent = t || "(empty)";
+}
+
+$("btnRefresh").onclick = () => loadSessions().then(() => current && refreshSession(false));
+$("btnStop").onclick = async () => {
+  if (!current) return;
+  await jpost(`/api/sessions/${encodeURIComponent(current)}/stop`, {});
+  await refreshSession(false);
+};
+$("btnDemo").onclick = async () => {
+  const r = await jpost("/api/demo", {n:3, skip:true});
+  await loadSessions();
+  await selectSession(r.id);
+};
+$("btnNew").onclick = () => $("modal").classList.add("show");
+$("fCancel").onclick = () => $("modal").classList.remove("show");
+$("fStart").onclick = async () => {
+  let body;
+  const raw = $("fJson").value.trim();
+  try {
+    if (raw) body = JSON.parse(raw);
+    else {
+      const cmd = $("fCmd").value.trim();
+      const problem = $("fProblem").value.trim();
+      if (!cmd) { alert("command or JSON required"); return; }
+      if (!problem) { alert("problem is required"); return; }
+      body = {
+        problem,
+        n: +$("fN").value || 3,
+        harness: {kind:"subprocess", command: cmd, workspace_template: $("fTpl").value || "", parallel: 1},
+        verifier: {skip: $("fSkip").checked, model: $("fModel").value}
+      };
+    }
+  } catch (e) { alert("invalid JSON: " + e.message); return; }
+  const r = await jpost("/api/run", body);
+  $("modal").classList.remove("show");
+  await loadSessions();
+  await selectSession(r.id);
+};
+
+setInterval(() => loadSessions().catch(()=>{}), 2000);
+loadSessions().catch(e => $("sessions").textContent = String(e));
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "problem": "Demo: make the tests pass and write /tmp/out.txt.",
+  "n": 3,
+  "harness": {
+    "kind": "subprocess",
+    "command": [
+      "python3",
+      "-c",
+      "import os,time\nidx=int(os.environ.get('HARNESS_INDEX','0'))\nprint('=== Agent Step 1 ===')\nprint('Task:', os.environ.get('HARNESS_PROBLEM','')[:200])\nprint('[Command] python -m pytest -q')\ntime.sleep(0.1)\nprint('[Output] FAILED' if idx==0 else '[Output] 3 passed')\n"
+    ],
+    "timeout_sec": 30,
+    "parallel": 3,
+    "include_stdout": true,
+    "include_stderr": true
+  },
+  "verifier": {
+    "skip": true,
+    "n_evaluations": 1,
+    "pivots": 1
+  }
+}

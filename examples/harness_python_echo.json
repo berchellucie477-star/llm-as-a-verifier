@@ -1,0 +1,15 @@
+{
+  "problem": "Demo: make the tests pass and write /tmp/out.txt.",
+  "n": 3,
+  "harness": {
+    "kind": "python",
+    "callable": "llm_verifier.harness.example_callable:echo_one",
+    "timeout_sec": 30,
+    "parallel": 3
+  },
+  "verifier": {
+    "skip": true,
+    "n_evaluations": 1,
+    "pivots": 1
+  }
+}

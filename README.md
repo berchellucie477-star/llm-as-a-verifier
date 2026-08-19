@@ -309,6 +309,46 @@ configuration and setup details.
 
 ---
 
+## Harness adapter (any agent CLI)
+
+Outer Best-of-N for Qwen Code, Claude Code, Aider, mini-swe-agent, or a
+Python hook: run the agent N times in isolated workdirs, serialize the
+logs, pick a winner with `select()`. Local Python only — the UI is one
+HTML file, no JS build.
+
+```bash
+python -m llm_verifier.harness demo --no-serve   # fake harness, print JSON
+python -m llm_verifier.harness demo              # same + UI on :8765
+python -m llm_verifier.harness serve             # UI only (open past sessions)
+python -m llm_verifier.harness run -c examples/harness_qwen_code.json
+python -m llm_verifier.harness run -c examples/harness_python_echo.json
+python -m llm_verifier.harness run -c examples/harness_replay.json
+python -m llm_verifier.harness run --n 3 --skip-verify --problem "fix tests" \
+    --command qwen --yolo -p "{problem}"
+python -m llm_verifier.harness list
+python -m llm_verifier.harness show <session-id>
+```
+
+`demo --verify --model deepseek-v4-flash --no-serve` ranks the fake traces
+with the verifier (needs an API key). `--runs-dir` is per subcommand.
+
+Open `http://127.0.0.1:8765/` for live logs, per-candidate traces, token
+stats, and the ranking. Sessions are stored under `harness_runs/` (gitignored).
+
+Config kinds (see `examples/`):
+
+- `subprocess` — any CLI (`qwen --yolo -p {problem}`); placeholders
+  `{problem}`, `{problem_file}`, `{workdir}`, `{index}`
+- `python` — `module:function(problem, workdir, index, session_dir, env)`
+  (`llm_verifier.harness.example_callable:echo_one` or `:run_one`)
+- `replay` — rank traces already on disk (`examples/harness_replay.json`)
+
+`verifier.skip: true` collects traces without calling the model. Relative
+paths in a JSON config (`workspace_template`, `traces_dir`, `traces`,
+`criteria_file`) are resolved against the config file's directory.
+
+---
+
 ## Directory Structure
 
 ```
@@ -317,7 +357,10 @@ configuration and setup details.
 │   ├── run.py                   #   registry-driven benchmark launcher
 │   ├── run_bo3.py               #   reproduce the best-of-3 self-verification run
 │   ├── run_bo5.py               #   reproduce the best-of-5 self-verification run
+│   ├── harness.py               #   python scripts/harness.py serve|run|demo
 │   └── terminal_bench_progress.py  # re-score + plot the progress-tracking example
+├── examples/                    # harness adapter config samples + demo traces
+├── tests/                       # adapter smoke tests (stdlib unittest)
 ├── criteria/                    # verifier criteria + ground-truth notes
 │   ├── TEMPLATE.md              #   copy this to write your own
 │   ├── terminal_bench.md
@@ -326,6 +369,7 @@ configuration and setup details.
 ├── llm_verifier/                # the reusable framework (import llm_verifier)
 │   ├── __init__.py              #   llm_verifier.select(...) / .compare(...)
 │   ├── __main__.py              #   python -m llm_verifier <file.md>: preview criteria
+│   ├── harness/                 #   any-harness Best-of-N adapter + zero-build UI
 │   ├── benchmarks.py            #   BENCHMARKS registry (one Benchmark / launch)
 │   ├── fine_grained_reward.py   #   R(x,τ): logprob scoring + score cache
 │   ├── progress.py              #   llm_verifier.track(...): per-step progress curve
@@ -335,8 +379,8 @@ configuration and setup details.
 └── data/                        # agent trajectories per benchmark
 ```
 
-Runs write their verifier score caches to `cache/` and result tables to
-`results/`; both are created on demand and git-ignored.
+Runs write verifier score caches to `cache/`, result tables to `results/`,
+and harness adapter sessions to `harness_runs/`; all three are git-ignored.
 
 ---
 

@@ -88,8 +88,13 @@ class AdapterConfig:
             return v.criteria
         return DEFAULT_CRITERIA
 
-    def note(self) -> str:
-        return self.verifier.ground_truth_note or DEFAULT_NOTE
+    def note(self):
+        if self.verifier.ground_truth_note:
+            return self.verifier.ground_truth_note
+        if self.verifier.criteria_file:
+            # Let load_prompts supply the file's Ground Truth Note.
+            return None
+        return DEFAULT_NOTE
 
     def validate(self) -> None:
         if not (self.problem or "").strip():
@@ -157,8 +162,10 @@ def load_config(path: str) -> AdapterConfig:
     cfg.harness.workspace_template = rel(cfg.harness.workspace_template)
     cfg.harness.traces_dir = rel(cfg.harness.traces_dir)
     cfg.harness.traces = [rel(p) for p in (cfg.harness.traces or [])]
-    if cfg.verifier.criteria_file:
-        cfg.verifier.criteria_file = rel(cfg.verifier.criteria_file)
+    crit = cfg.verifier.criteria_file
+    if crit and (os.path.isabs(crit) or crit.endswith(".md")
+                 or os.sep in crit or "/" in crit):
+        cfg.verifier.criteria_file = rel(crit)
     return cfg
 
 

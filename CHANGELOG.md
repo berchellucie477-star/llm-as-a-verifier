@@ -13,6 +13,7 @@
   against any local agent CLI, Python callable, or on-disk traces; writes
   session logs / stats / ranking; and serves a zero-build UI (`serve` /
   `demo`). Kinds: `subprocess`, `python`, `replay`.
+  `scripts/harness_smoke.py` ranks a real Terminal-Bench 2.1 swing task.
 
 ## 0.2.0 — 2026-08-14
 

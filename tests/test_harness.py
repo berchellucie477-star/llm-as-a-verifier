@@ -51,6 +51,15 @@ class ConfigTests(unittest.TestCase):
         parts = command_list(["python3", "-c", "print(1)"], {})
         self.assertEqual(parts[0], sys.executable)
 
+    def test_criteria_file_keeps_prompt_note(self):
+        cfg = config_from_dict({
+            "problem": "x",
+            "harness": {"kind": "replay", "traces": ["/tmp/a.txt"]},
+            "verifier": {"criteria_file": "terminal_bench", "skip": True},
+        })
+        self.assertIsNone(cfg.note())
+        self.assertEqual(cfg.criteria_arg(), "terminal_bench")
+
 
 class SessionTests(unittest.TestCase):
     def test_subprocess_demo(self):

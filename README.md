@@ -332,6 +332,14 @@ python -m llm_verifier.harness show <session-id>
 `demo --verify --model deepseek-v4-flash --no-serve` ranks the fake traces
 with the verifier (needs an API key). `--runs-dir` is per subcommand.
 
+Smoke on real Terminal-Bench 2.1 mini-swe-agent traces:
+
+```bash
+python scripts/harness_smoke.py --list-models
+python scripts/harness_smoke.py                  # kv-store-grpc, first 3 trials
+python scripts/harness_smoke.py --task kv-store-grpc --n 3 --model deepseek-v4-flash
+```
+
 Open `http://127.0.0.1:8765/` for live logs, per-candidate traces, token
 stats, and the ranking. Sessions are stored under `harness_runs/` (gitignored).
 
@@ -358,6 +366,7 @@ paths in a JSON config (`workspace_template`, `traces_dir`, `traces`,
 │   ├── run_bo3.py               #   reproduce the best-of-3 self-verification run
 │   ├── run_bo5.py               #   reproduce the best-of-5 self-verification run
 │   ├── harness.py               #   python scripts/harness.py serve|run|demo
+│   ├── harness_smoke.py         #   TB 2.1 replay smoke against a live verifier
 │   └── terminal_bench_progress.py  # re-score + plot the progress-tracking example
 ├── examples/                    # harness adapter config samples + demo traces
 ├── tests/                       # adapter smoke tests (stdlib unittest)

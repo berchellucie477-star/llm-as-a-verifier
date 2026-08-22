@@ -1,0 +1,20 @@
+{
+  "problem": "Replace this with the task.",
+  "n": 3,
+  "harness": {
+    "kind": "python",
+    "callable": "llm_verifier.harness.example_callable:run_one",
+    "timeout_sec": 1800,
+    "parallel": 1,
+    "workspace_template": "",
+    "env": {
+      "HARNESS_CMD": "qwen --yolo -p {problem}"
+    }
+  },
+  "verifier": {
+    "model": "deepseek-v4-flash",
+    "n_evaluations": 2,
+    "pivots": 1,
+    "skip": false
+  }
+}

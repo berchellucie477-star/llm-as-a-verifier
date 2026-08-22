@@ -25,7 +25,7 @@ from llm_verifier.fine_grained_reward import (  # noqa: E402
     MissingAPIKeyError,
     load_dotenv,
 )
-from run import report, resolve_config, run_benchmark  # noqa: E402
+from run import report, resolve_config, run_benchmark, _slug  # noqa: E402
 
 load_dotenv(ROOT_DIR)
 
@@ -46,9 +46,14 @@ def main():
                              f"{N_EVALUATIONS})")
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--max-workers", type=int, default=None)
+    parser.add_argument("--model", default=None,
+                        help="verifier model name (default: OPENAI_MODEL)")
+    parser.add_argument("--max-swing", type=int, default=None,
+                        help="score only the first N swing tasks")
     args = parser.parse_args()
 
     cfg = resolve_config(args.benchmark)
+    tag = LABEL if not args.model else f"{LABEL}_{_slug(args.model)}"
     out = run_benchmark(
         cfg,
         pivots=PIVOTS,
@@ -56,8 +61,10 @@ def main():
         seed=args.seed,
         max_workers=args.max_workers,
         n_trials=N_TRIALS,
-        cache_file=cfg.cache.replace(".json", f"_{LABEL}.json"),
-        results_file=cfg.results.replace(".txt", f"_{LABEL}.txt"),
+        model=args.model,
+        max_swing=args.max_swing,
+        cache_file=cfg.cache.replace(".json", f"_{tag}.json"),
+        results_file=cfg.results.replace(".txt", f"_{tag}.txt"),
     )
     report(cfg, **out)
 

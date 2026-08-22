@@ -1,0 +1,40 @@
+# TurboAgent in front of local Unsloth
+#
+# Unsloth (llama.cpp / unsloth server) keeps http://127.0.0.1:8888/v1
+# This proxy listens on TURBO_PORT (default 8899).
+#
+#   python scripts/run_turbo_unsloth.py
+#   python examples/turbo-unsloth/client.py
+#
+# Visualizer: http://127.0.0.1:8899/visualizer
+#
+# `--passthrough` = one Unsloth call, no tournament (still forwards extra_body).
+
+log_dir: unsloth
+
+backend:
+  models:
+    - name: openai/hotdogs/Ornith-1.0-9B-abliterated-fable-MTP-GGUF
+      api_key: $UNSLOTH_API_KEY
+      num_candidates: 3
+      temperature: 0.7
+      max_tokens: 1024
+
+verifier:
+  model:
+    # No api_key here — llm-verifier uses OPENAI_BASE_URL from repo .env.
+    name: deepseek-v4-flash
+  majority_voting: true
+  method:
+    name: pivot_tournament
+    pivots: 1
+    n_verifications: 1
+    seed: 0
+    note: >-
+      There is no reference solution available. Judge each trajectory purely
+      on how plausibly it solved the task correctly.
+    criteria:
+      - name: Task Success
+        description: >-
+          How likely the assistant correctly and completely answered the
+          user. Prefer concrete, checkable claims over confident narration.

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Custom OpenAI-compatible providers.** `OPENAI_BASE_URL` + `OPENAI_API_KEY`
+  + `OPENAI_MODEL` now keep the vLLM prefill trick on (official DeepSeek
+  still skips it). `LLM_VERIFIER_PREFILL=1/0` forces the trick; custom
+  providers disable thinking by default so reasoning models still emit
+  score tags. `scripts/run.py` / `run_bo3.py` / `run_bo5.py` accept
+  `--model` and `--max-swing`.
+
+- **Harness adapter.** `python -m llm_verifier.harness` runs Best-of-N
+  against any local agent CLI, Python callable, or on-disk traces; writes
+  session logs / stats / ranking; and serves a zero-build UI (`serve` /
+  `demo`). Kinds: `subprocess`, `python`, `replay`.
+  `scripts/harness_smoke.py` ranks a real Terminal-Bench 2.1 swing task.
+  `scripts/run_turbo_unsloth.py` fronts a local Unsloth server with TurboAgent.
+
 ## 0.2.0 — 2026-08-14
 
 - **DeepSeek verifier backend.** `deepseek-v4-flash` is now the default

@@ -27,6 +27,7 @@ from llm_verifier.fine_grained_reward import (
     directed_reward,
     format_usage,
     load_dotenv,
+    prefill_enabled,
     score_directed_pairs,
     score_pair_criterion,
     token_usage,
@@ -51,6 +52,7 @@ __all__ = [
     "TokenUsage",
     "token_usage",
     "format_usage",
+    "prefill_enabled",
 ]
 
 # A criteria argument: bundled benchmark name or criteria-file path (str),

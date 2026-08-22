@@ -40,7 +40,11 @@ Issues = "https://github.com/llm-as-a-verifier/llm-as-a-verifier/issues"
 vllm = ["vllm>=0.19"]
 
 [tool.setuptools]
-packages = ["llm_verifier"]
+packages = ["llm_verifier", "llm_verifier.harness"]
 
 [tool.setuptools.package-data]
 llm_verifier = ["py.typed"]
+"llm_verifier.harness" = ["static/*"]
+
+[project.scripts]
+llm-harness = "llm_verifier.harness.cli:main"

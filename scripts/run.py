@@ -23,6 +23,7 @@ sys.path.insert(0, ROOT_DIR)
 
 from llm_verifier.benchmarks import BENCHMARKS
 from llm_verifier.fine_grained_reward import (
+    DEFAULT_MODEL,
     GRANULARITY,
     USAGE,
     LazyClient,
@@ -87,6 +88,12 @@ def main():
     parser.add_argument("--n-trials", type=int, default=None,
                         help="use only the first N trials of each task "
                              "(best-of-N; default: every trial on disk)")
+    parser.add_argument("--model", default=None,
+                        help="verifier model name (default: OPENAI_MODEL, "
+                             "else the library default)")
+    parser.add_argument("--max-swing", type=int, default=None,
+                        help="score only the first N swing tasks "
+                             "(subset run; default: all swing tasks)")
     args = parser.parse_args()
 
     cfg = resolve_config(args.benchmark)
@@ -97,13 +104,17 @@ def main():
         seed=args.seed,
         max_workers=args.max_workers,
         n_trials=args.n_trials,
+        model=args.model,
+        max_swing=args.max_swing,
+        cache_file=_tagged_path(cfg.cache, args.model),
+        results_file=_tagged_path(cfg.results, args.model),
     )
     report(cfg, **result)
 
 
 def run_benchmark(cfg, pivots=None, n_evaluations=None, seed=None,
                   max_workers=None, n_trials=None, cache_file=None,
-                  results_file=None):
+                  results_file=None, model=None, max_swing=None):
     """Score one benchmark end to end and return the metrics.
 
     Every argument except `cfg` overrides the benchmark's own setting, so a
@@ -115,6 +126,7 @@ def run_benchmark(cfg, pivots=None, n_evaluations=None, seed=None,
     n_reps = (n_evaluations if n_evaluations is not None
               else cfg.n_evaluations)
     seed = seed if seed is not None else cfg.seed
+    model = model or os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
     # concurrency: explicit argument > benchmark config > backend default
     if max_workers is None:
         max_workers = (cfg.max_workers if cfg.max_workers is not None
@@ -134,10 +146,21 @@ def run_benchmark(cfg, pivots=None, n_evaluations=None, seed=None,
         n_runs = min(n_runs, n_trials)
     n_tasks = len(tasks)
     all_pass, swing = classify(tasks)
+    if max_swing is not None:
+        # Subset runs report only on the scored swing slice so rates are
+        # not inflated by the remaining all-pass tasks.
+        swing = swing[:max_swing]
+        all_pass = []
+        n_tasks = len(swing)
+    backend = (os.environ.get("OPENAI_BASE_URL")
+               or ("https://api.deepseek.com"
+                   if os.environ.get("DEEPSEEK_API_KEY") else "vertex"))
+    prefill = os.environ.get("LLM_VERIFIER_PREFILL") or "auto"
     print(f"  tasks={n_tasks}  all-pass={len(all_pass)}  swing={len(swing)}  "
           f"N(trials)={n_runs}")
     print(f"  criteria={criteria_ids}  K={n_reps}  pivots={k}  seed={seed}  "
           f"max_workers={max_workers}")
+    print(f"  model={model}  backend={backend}  prefill={prefill}")
 
     cache_file = _abs(cache_file or cfg.cache)
     os.makedirs(os.path.dirname(cache_file), exist_ok=True)
@@ -158,7 +181,7 @@ def run_benchmark(cfg, pivots=None, n_evaluations=None, seed=None,
     print("Phase A: ring pass")
     scores = score_directed_pairs(
         lazy, tasks, rings, criteria, note, n_reps, max_workers,
-        cache_file)
+        cache_file, model=model)
     directed = score_fn(scores)
 
     # ---- step 2: pivots = ring-pass leaders; collect pivot-round pairs ----
@@ -177,7 +200,7 @@ def run_benchmark(cfg, pivots=None, n_evaluations=None, seed=None,
     print("Phase B: pivot rounds")
     scores = score_directed_pairs(
         lazy, tasks, pr_pairs, criteria, note, n_reps, max_workers,
-        cache_file)
+        cache_file, model=model)
     directed = score_fn(scores)
 
     # ---- step 3+4: aggregate ring + pivot rounds, select winner ----
@@ -208,12 +231,13 @@ def run_benchmark(cfg, pivots=None, n_evaluations=None, seed=None,
         pass1=pass1, verifier=verifier, oracle=oracle, avg_cmp=avg_cmp,
         usage=USAGE - usage_before,  # this call's usage only
         comparisons=total_comparisons, results_file=results_file,
+        model=model, backend=backend, prefill=prefill,
     )
 
 
 def report(cfg, n_tasks, n_runs, n_swing, criteria_ids, n_reps, k, seed,
            pass1, verifier, oracle, avg_cmp, usage=USAGE, comparisons=None,
-           results_file=None):
+           results_file=None, model=None, backend=None, prefill=None):
     lines = [
         "",
         "=" * 72,
@@ -222,6 +246,8 @@ def report(cfg, n_tasks, n_runs, n_swing, criteria_ids, n_reps, k, seed,
         f"pivots={k}  seed={seed}",
         f"  tasks={n_tasks}  swing={n_swing}  N(trials)={n_runs}  "
         f"comparisons/task={avg_cmp:.1f}",
+        f"  model={model or '-'}  backend={backend or '-'}  "
+        f"prefill={prefill or '-'}",
         "=" * 72,
         f"{'Method':<26s}  {'Score':>14s}  {'Rate':>7s}",
         "-" * 72,
@@ -246,6 +272,18 @@ def report(cfg, n_tasks, n_runs, n_swing, criteria_ids, n_reps, k, seed,
 
 def _abs(path):
     return path if os.path.isabs(path) else os.path.join(ROOT_DIR, path)
+
+
+def _slug(value):
+    return "".join(c if c.isalnum() or c in "-_." else "-" for c in value)
+
+
+def _tagged_path(path, model):
+    """Insert ``_<model>`` before the file suffix when a model is set."""
+    if not path or not model:
+        return path
+    root, ext = os.path.splitext(path)
+    return f"{root}_{_slug(model)}{ext}"
 
 
 if __name__ == "__main__":

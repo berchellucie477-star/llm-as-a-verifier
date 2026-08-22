@@ -1,0 +1,13 @@
+{
+  "problem": "Demo: make the tests pass and write /tmp/out.txt.",
+  "n": 3,
+  "harness": {
+    "kind": "replay",
+    "traces_dir": "demo_traces"
+  },
+  "verifier": {
+    "skip": true,
+    "n_evaluations": 1,
+    "pivots": 1
+  }
+}

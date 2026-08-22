@@ -37,6 +37,96 @@ DEEPSEEK_THINKING = {"type": "enabled"}
 DEEPSEEK_REASONING_EFFORT = "high"
 DEEPSEEK_MAX_TOKENS = 32768
 
+# Default extra_body for custom OpenAI-compatible providers. Reasoning
+# models on proxies often ignore vLLM's chat_template_kwargs and otherwise
+# spend the whole max_tokens budget on thinking — so score tags never
+# appear and the prefill trick cannot run. Override with OPENAI_EXTRA_BODY.
+_DEFAULT_CUSTOM_EXTRA_BODY = {
+    "thinking": {"type": "disabled"},
+    "chat_template_kwargs": {"enable_thinking": False},
+}
+
+
+def _openai_timeout():
+    load_dotenv()
+    return float(os.environ.get("OPENAI_TIMEOUT", "600"))
+
+
+def _provider_extra_body():
+    """JSON object merged into every OpenAI-compatible request.
+
+    ``OPENAI_EXTRA_BODY`` unset → thinking-off defaults (needed on custom
+    proxies). Empty / ``none`` / ``{}`` → no extra body.
+    """
+    load_dotenv()
+    raw = os.environ.get("OPENAI_EXTRA_BODY")
+    if raw is None:
+        return dict(_DEFAULT_CUSTOM_EXTRA_BODY)
+    raw = raw.strip()
+    if not raw or raw.lower() in ("{}", "none", "null", "off"):
+        return {}
+    extra = json.loads(raw)
+    if not isinstance(extra, dict):
+        raise ValueError("OPENAI_EXTRA_BODY must be a JSON object")
+    return extra
+
+
+def prefill_enabled(client):
+    """Whether to read score-letter logprobs via the vLLM/SGLang prefill
+    trick (``continue_final_message``). Official DeepSeek is off by default
+    (it emits score tags itself); any other OpenAI-compatible server is on.
+    Override with ``LLM_VERIFIER_PREFILL=1/0``.
+    """
+    load_dotenv()
+    flag = os.environ.get("LLM_VERIFIER_PREFILL", "").strip().lower()
+    if flag in ("1", "true", "yes", "on"):
+        return True
+    if flag in ("0", "false", "no", "off"):
+        return False
+    tagged = getattr(client, "_llm_verifier_prefill", None)
+    if tagged is not None:
+        return bool(tagged)
+    return not getattr(client, "_llm_verifier_deepseek", False)
+
+
+def _extra_body_key(body):
+    return json.dumps(body, sort_keys=True, default=str) if body else ""
+
+
+def _chat_completions(client, extra_body=None, allow_bare=True, **params):
+    """``chat.completions.create`` with provider extras, falling back if
+    the server rejects a body field (e.g. ``thinking`` on vLLM).
+
+    ``allow_bare=False`` skips a last-ditch call with no extra_body — the
+    prefill trick must keep ``continue_final_message``.
+    """
+    provider = dict(getattr(client, "_llm_verifier_extra_body", None) or {})
+    attempts = []
+    if extra_body:
+        attempts.append({**provider, **extra_body} if provider else extra_body)
+        if provider:
+            attempts.append(extra_body)
+    elif provider:
+        attempts.append(provider)
+    if allow_bare:
+        attempts.append(None)
+    last_err = None
+    seen = set()
+    for body in attempts:
+        key = _extra_body_key(body)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            if body:
+                return client.chat.completions.create(extra_body=body, **params)
+            return client.chat.completions.create(**params)
+        except Exception as e:
+            last_err = e
+    if last_err is not None:
+        raise last_err
+    raise RuntimeError("no chat.completions extra_body attempts left")
+
 
 def deepseek_reasoning_params():
     """(extra_body, max_tokens) for a DeepSeek call. ``DEEPSEEK_EFFORT``
@@ -55,10 +145,10 @@ def deepseek_reasoning_params():
 class MissingAPIKeyError(RuntimeError):
     """No verifier backend found in the environment.
 
-    Set ``OPENAI_BASE_URL`` (OpenAI-compatible server), ``DEEPSEEK_API_KEY``
-    (DeepSeek), or ``VERTEX_API_KEY`` (Gemini via Vertex AI) — in the
-    environment or a ``.env`` file — or pass a pre-built ``client=``. The
-    backend must expose token-level logprobs.
+    Set ``OPENAI_BASE_URL`` (OpenAI-compatible custom provider),
+    ``DEEPSEEK_API_KEY`` (DeepSeek), or ``VERTEX_API_KEY`` (Gemini via
+    Vertex AI) — in the environment or a ``.env`` file — or pass a
+    pre-built ``client=``. The backend must expose token-level logprobs.
     """
 
 
@@ -98,11 +188,12 @@ def load_dotenv(root_dir=None):
     directory) into the environment, without overriding existing values."""
     env_path = os.path.join(root_dir or os.getcwd(), ".env")
     if os.path.exists(env_path):
-        for line in open(env_path):
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip())
+        with open(env_path) as fh:
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    os.environ.setdefault(k.strip(), v.strip())
 
 
 def create_gemini_client():
@@ -124,10 +215,11 @@ def create_gemini_client():
 
 def create_openai_client(base_url=None, api_key=None):
     """Build an ``openai`` client for any OpenAI-compatible server that
-    returns token-level logprobs (vLLM, SGLang, OpenAI, DeepSeek).
-    ``base_url`` defaults to ``OPENAI_BASE_URL``, ``api_key`` to
-    ``OPENAI_API_KEY`` then ``DEEPSEEK_API_KEY``. A DeepSeek ``base_url``
-    gets the DeepSeek call path."""
+    returns token-level logprobs (vLLM, SGLang, OpenAI, DeepSeek, custom
+    proxies). ``base_url`` defaults to ``OPENAI_BASE_URL``, ``api_key`` to
+    ``OPENAI_API_KEY`` then ``DEEPSEEK_API_KEY``, ``model`` to
+    ``OPENAI_MODEL``. Official ``api.deepseek.com`` uses the DeepSeek call
+    path (no prefill). Any other URL keeps the vLLM prefill trick on."""
     from openai import OpenAI
     load_dotenv()
     base_url = base_url or os.environ.get("OPENAI_BASE_URL")
@@ -139,10 +231,25 @@ def create_openai_client(base_url=None, api_key=None):
     client = OpenAI(
         base_url=base_url,
         api_key=api_key or os.environ.get("OPENAI_API_KEY")
-        or os.environ.get("DEEPSEEK_API_KEY", "EMPTY"))
+        or os.environ.get("DEEPSEEK_API_KEY", "EMPTY"),
+        timeout=_openai_timeout(),
+    )
+    env_model = os.environ.get("OPENAI_MODEL")
+    if env_model:
+        client._llm_verifier_model = env_model
     if "api.deepseek.com" in base_url:
-        client._llm_verifier_model = DEEPSEEK_MODEL
+        client._llm_verifier_model = env_model or DEEPSEEK_MODEL
         client._llm_verifier_deepseek = True
+        client._llm_verifier_prefill = False
+        return client
+    # Custom provider: do not tag as official DeepSeek, so scoring uses
+    # call_openai + the prefill trick. Thinking-off extra_body is attached
+    # so reasoning models still emit (and can prefill) score tags.
+    client._llm_verifier_deepseek = False
+    client._llm_verifier_prefill = True
+    extra = _provider_extra_body()
+    if extra:
+        client._llm_verifier_extra_body = extra
     return client
 
 
@@ -158,9 +265,11 @@ def create_deepseek_client(api_key=None, model=DEEPSEEK_MODEL):
         raise MissingAPIKeyError(
             "set DEEPSEEK_API_KEY in .env or environment to use DeepSeek "
             "as the verifier")
-    client = OpenAI(api_key=key, base_url="https://api.deepseek.com")
+    client = OpenAI(api_key=key, base_url="https://api.deepseek.com",
+                    timeout=_openai_timeout())
     client._llm_verifier_model = model
     client._llm_verifier_deepseek = True
+    client._llm_verifier_prefill = False
     return client
 
 
@@ -423,8 +532,10 @@ def call_openai(client, prompt, model=DEFAULT_MODEL, top_logprobs=20,
         top_logprobs=top_logprobs,  # the OpenAI API caps this at 20
     )
     try:
-        # vLLM/SGLang only: skip hybrid-thinking so score tags come fast.
-        response = client.chat.completions.create(
+        # Skip hybrid-thinking so score tags come fast. Custom providers
+        # also merge ``_llm_verifier_extra_body`` (thinking-off by default).
+        response = _chat_completions(
+            client,
             extra_body={"chat_template_kwargs": {"enable_thinking": False}},
             **params)
     except Exception:
@@ -448,10 +559,10 @@ def call_openai(client, prompt, model=DEFAULT_MODEL, top_logprobs=20,
 
     # Open models don't reliably emit the score tags, so keep only the
     # analysis, prefill each tag, and read the letter distribution at that
-    # exact position. DeepSeek emits the tags itself (and lacks the prefill
-    # params), so it skips this.
+    # exact position. Official DeepSeek emits the tags itself (and lacks
+    # the prefill params), so it skips this unless LLM_VERIFIER_PREFILL=1.
     tags = [t for t in ("<score_A>", "<score_B>") if t in prompt]
-    if tags and not getattr(client, "_llm_verifier_deepseek", False):
+    if tags and prefill_enabled(client):
         idx = min([text.find(t) for t in tags if t in (text or "")]
                   or [len(text or "")])
         analysis = (text or "")[:idx].rstrip()
@@ -481,8 +592,13 @@ def _score_tags_by_prefill(client, model, messages, text, tags,
         try:
             # Constrain the prefilled position to the 20 score letters, so
             # the returned top-logprobs are the renormalized distribution
-            # over the scale itself.
-            response = client.chat.completions.create(
+            # over the scale itself. Merge provider extras (thinking-off).
+            response = _chat_completions(
+                client,
+                extra_body={"add_generation_prompt": False,
+                            "continue_final_message": True,
+                            "structured_outputs": {"choice": letters}},
+                allow_bare=False,
                 model=model,
                 messages=messages + [{"role": "assistant",
                                       "content": prefix}],
@@ -490,9 +606,6 @@ def _score_tags_by_prefill(client, model, messages, text, tags,
                 temperature=1.0,
                 logprobs=True,
                 top_logprobs=top_logprobs,
-                extra_body={"add_generation_prompt": False,
-                            "continue_final_message": True,
-                            "structured_outputs": {"choice": letters}},
             )
         except Exception:
             return text, tokens or None, position_logprobs or None
@@ -566,7 +679,8 @@ def call_verifier(client, prompt, model=DEFAULT_MODEL, top_logprobs=20,
                   images=None):
     """Route to the DeepSeek, OpenAI-compatible, or Gemini call based on the
     client type. Returns (text, tokens, position_logprobs)."""
-    if getattr(client, "_llm_verifier_deepseek", False):
+    if (getattr(client, "_llm_verifier_deepseek", False)
+            and not prefill_enabled(client)):
         return call_deepseek(client, prompt, model, top_logprobs,
                              images=images)
     if _is_openai_client(client):

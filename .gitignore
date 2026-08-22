@@ -26,3 +26,6 @@ docs/_build/doctrees/
 
 # Run logs
 logs/
+harness_runs/
+.turbo-agent/
+examples/turbo-unsloth/turbo-agent.yaml
